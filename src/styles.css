@@ -128,3 +128,34 @@ textarea { width: 100%; resize: vertical; font-weight: normal; }
 
 .legend { position: absolute; top: 12px; left: 12px; background: rgba(255,255,255,.92); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
 .legend .zone { min-width: 64px; text-align: center; }
+
+/* ---------- v2 : jeu ---------- */
+.step-pill { position: relative; }
+.pill-stars { position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); font-size: 9px; color: #f7d046; letter-spacing: -1px; white-space: nowrap; }
+.score { background: rgba(255,255,255,.15); border-radius: 18px; padding: 5px 12px; font-weight: bold; color: #f7d046; white-space: nowrap; }
+.btn-son { background: transparent; border: none; font-size: 20px; color: #fff; }
+.stars-big { color: #e0a800; font-size: 22px; letter-spacing: 2px; vertical-align: middle; }
+.cams { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 4px; }
+.cams button { border: 1px solid var(--line); background: rgba(255,255,255,.92); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; text-align: left; }
+.cams button.on { background: var(--t); color: #fff; border-color: var(--t); }
+.consigne3d { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--g); color: #fff; padding: 7px 14px; border-radius: 20px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.2); max-width: 46%; text-align: center; }
+.bulle3d { background: #fff; border: 2px solid var(--g); border-radius: 12px; padding: 6px 10px; font: bold 13px Arial, sans-serif; color: var(--g); white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,.15); }
+.bulle3d-content { border-color: #2e8b57; background: #e3f4ea; }
+.bulle3d-pensif { border-color: var(--red); color: var(--red); background: #fdecea; }
+.journee { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(27,94,69,.94); color: #fff; padding: 18px 26px; border-radius: 16px; text-align: center; box-shadow: 0 12px 30px rgba(0,0,0,.3); min-width: 300px; }
+.horloge { font-size: 40px; font-weight: bold; font-variant-numeric: tabular-nums; }
+.journee-txt { margin: 6px 0 10px; font-size: 14px; }
+.journee-bar { height: 8px; background: rgba(255,255,255,.25); border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
+.journee-bar span { display: block; height: 100%; background: #f7d046; transition: width .15s linear; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.chip { display: flex; align-items: center; gap: 4px; border: 2px solid var(--line); background: #fff; border-radius: 20px; padding: 6px 12px; font-size: 13px; font-weight: bold; }
+.chip small { font-weight: normal; color: var(--muted); margin-left: 4px; }
+.chip.placed { border-color: #9ccbb4; }
+.chip.on { border-color: var(--or); background: #fff3e6; box-shadow: 0 0 0 3px rgba(230,126,34,.2); }
+.insp.focus { border-color: var(--or); box-shadow: 0 0 0 3px rgba(230,126,34,.2); }
+.ok-mark { margin-left: auto; font-size: 11px; background: var(--t); color: #fff; padding: 2px 7px; border-radius: 10px; }
+.linkbtn { background: none; border: none; padding: 0; color: var(--t); text-decoration: underline; font-size: inherit; }
+.confettis { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
+.confettis i { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; animation-name: tombe; animation-timing-function: ease-in; animation-fill-mode: forwards; }
+@keyframes tombe { to { top: 105%; transform: rotate(720deg) translateX(40px); opacity: .8; } }
+@media print { .confettis, .cams, .journee, .consigne3d { display: none !important; } }

@@ -20,6 +20,15 @@ Henry n'examine le travail que lorsque l'élève clique sur **Valider**, et expl
 
 La progression est enregistrée dans le navigateur (localStorage) : l'élève peut fermer la page et reprendre.
 
+## Ce qui rend le simulateur vivant (v2)
+
+- Décor de magasin (sol, meubles voisins, bandeau « Rayon rentrée ») et Henry en 3D à côté du meuble : il parle, lève le bras quand c'est validé, se gratte la tête quand c'est faux.
+- Étape 1 : les tablettes se règlent en les faisant glisser directement dans le meuble (pas de 5 cm), ou avec + et −.
+- Étape 3 : on clique un produit dans la liste, puis la tablette dans le meuble.
+- Étape 5 : animation « la journée passe » (horloge 9 h → 19 h, clients qui passent), puis on clique les produits dans le meuble pour les inspecter.
+- Vues caméra : vue d'ensemble, regard d'un adulte (1,65 m), regard d'un enfant (1,10 m), de côté.
+- Étoiles par étape (3 du premier coup, 2 au deuxième essai, 1 ensuite), score sur 21, sons (coupables) et confettis.
+
 ## Mode professeur
 
 Ajouter `?prof=1` à l'adresse : un encadré **Corrigé** s'affiche à chaque étape, avec un bouton « Remplir la bonne réponse » pour faire une démonstration au tableau.

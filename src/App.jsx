@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, lazy, Suspense } from "react";
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import Henry from "./Henry.jsx";
 import { MAGASIN, MEUBLE, PRODUITS, prod, zoneOf, zoneLabel, MODES, JUSTIFS, PLV_OPTIONS, ANOMALIES, ACTIONS, CONSTATS, VENTES, ETAPES } from "./data.js";
 import { CHECKS, gaps, shelfWidths, fr, cm, step6Expected, COLS6 } from "./logic.js";
@@ -14,7 +14,69 @@ const INITIAL = {
   s1: { ls: "", ld: "" }, s2: { mode: "", just: [] },
   placement: {}, facings: Object.fromEntries(PRODUITS.map((p) => [p.id, 1])), plv: "", ilv: {},
   s5: {}, s6: { totaux: {}, rows: {} }, s7: "",
+  insp: {}, dayDone: false, son: true,
 };
+
+const VUES = [["face", "Vue d'ensemble"], ["client", "Regard d'un adulte"], ["enfant", "Regard d'un enfant"], ["cote", "De côté"]];
+
+// Étoiles : 3 si validé du premier coup, 2 au deuxième essai, 1 ensuite.
+function etoiles(st, n) {
+  if (!st.done[n]) return 0;
+  const a = st.attempts[n] || 1;
+  return a === 1 ? 3 : a === 2 ? 2 : 1;
+}
+
+// Petits sons générés (pas de fichier audio).
+let actx;
+function bip(kind) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = kind === "ok" ? [523, 659, 784, 1047] : kind === "err" ? [330, 247] : kind === "pose" ? [660] : [880, 990];
+    const t0 = actx.currentTime;
+    notes.forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = kind === "err" ? "square" : "triangle";
+      o.frequency.value = f;
+      const t = t0 + i * 0.11;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(kind === "err" ? 0.05 : 0.12, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      o.connect(g).connect(actx.destination);
+      o.start(t); o.stop(t + 0.25);
+    });
+  } catch { /* son indisponible */ }
+}
+
+function Confettis() {
+  const bits = useMemo(() => Array.from({ length: 70 }, (_, i) => ({
+    left: Math.random() * 100, delay: Math.random() * 0.5, dur: 1.6 + Math.random() * 1.2,
+    color: ["#1b5e45", "#048785", "#f1c40f", "#e67e22", "#c0392b", "#8e44ad"][i % 6], rot: Math.random() * 360,
+  })), []);
+  return (
+    <div className="confettis" aria-hidden>
+      {bits.map((b, i) => <i key={i} style={{ left: `${b.left}%`, background: b.color, animationDelay: `${b.delay}s`, animationDuration: `${b.dur}s`, transform: `rotate(${b.rot}deg)` }} />)}
+    </div>
+  );
+}
+
+// La journée passe : horloge de 9 h à 19 h pendant que des clients passent devant le meuble.
+function Journee({ onFin }) {
+  const [h, setH] = useState(9);
+  useEffect(() => {
+    const id = setInterval(() => setH((x) => x + 0.25), 150);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => { if (h >= 19) onFin(); }, [h]);
+  const hh = Math.floor(Math.min(h, 19)), mm = Math.round((Math.min(h, 19) - hh) * 60);
+  return (
+    <div className="journee">
+      <div className="horloge">{hh} h {String(mm).padStart(2, "0")}</div>
+      <div className="journee-txt">La journée passe… les clients se servent dans le rayon.</div>
+      <div className="journee-bar"><span style={{ width: `${((Math.min(h, 19) - 9) / 10) * 100}%` }} /></div>
+      <button className="btn tiny" onClick={onFin}>Passer</button>
+    </div>
+  );
+}
 
 function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); return s ? { ...INITIAL, ...s } : INITIAL; } catch { return INITIAL; }
@@ -22,11 +84,11 @@ function load() {
 
 // Textes d'Henry pour chaque étape.
 const INTRO = {
-  1: "On prépare la tête de gondole « Spécial rentrée ». Le meuble est vide : il ne reste que le socle. Ajoute et règle les tablettes pour que chaque produit ait une place adaptée (regarde la fiche produits), puis calcule les linéaires.",
+  1: "On prépare la tête de gondole « Spécial rentrée ». Le meuble est vide : il ne reste que le socle. Ajoute des tablettes, puis fais-les glisser directement dans le meuble (ou règle-les avec + et −) pour que chaque produit ait une place adaptée. Calcule ensuite les linéaires.",
   2: "Avant de remplir le meuble, choisis le mode d'implantation et justifie ton choix.",
-  3: "Place chaque produit sur une tablette. Pense au rôle de chaque produit et à sa hauteur.",
+  3: "Place chaque produit sur une tablette : clique sur un produit dans la liste, puis clique sur la tablette dans le meuble (ou choisis-la dans la liste). Pense au rôle de chaque produit et à sa hauteur.",
   4: "Règle le nombre de facings, installe la PLV et pose une étiquette prix sous chaque produit.",
-  5: "La journée est passée, les clients ont touché au rayon. Inspecte chaque produit, relève l'anomalie et choisis l'action.",
+  5: "La journée est passée, les clients ont touché au rayon. Clique sur chaque produit dans le meuble pour l'inspecter, relève l'anomalie et choisis l'action. Utilise aussi les vues « regard d'un adulte » et « regard d'un enfant ».",
   6: "Voici les résultats de la tête de gondole sur deux semaines, avec le plan validé par le siège. Calcule les indicateurs et décide de la place de chaque produit.",
   7: "Dernière étape : fais le point sur ton travail.",
 };
@@ -45,7 +107,39 @@ export default function App() {
   const [msg, setMsg] = useState(null); // { ok, errs }
   const [zones, setZones] = useState(true);
   const [scan, setScan] = useState({});
+  const [vue, setVue] = useState({ id: "face", k: 0 });
+  const [sel, setSel] = useState(null);
+  const [confetti, setConfetti] = useState(0);
+  const panelRef = useRef();
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} }, [st]);
+  useEffect(() => { setSel(null); }, [st.step]);
+  const son = (k) => { if (st.son) bip(k); };
+  const dayAnim = st.step === 5 && !st.dayDone && !st.done[5];
+  const total = ETAPES.reduce((a, e) => a + etoiles(st, e.n), 0);
+  const henry3d = dayAnim ? { mood: "neutre", say: "On regarde ce que les clients font du rayon…" }
+    : msg?.ok ? { mood: "content", say: "Bravo !" }
+    : msg ? { mood: "pensif", say: "Hmm… regarde mes remarques." }
+    : { mood: "neutre", say: null };
+
+  // Actions directes dans la 3D
+  const onShelfMove = (id, h) => {
+    if (id == null) return;
+    const v = Math.max(15, Math.min(185, h));
+    up((s) => (s.shelves.find((x) => x.id === id)?.h === v ? {} : { shelves: s.shelves.map((x) => (x.id === id ? { ...x, h: v } : x)) }));
+  };
+  const onShelfClick = (shelfId) => {
+    if (!sel) return;
+    son("pose");
+    up((s) => ({ placement: { ...s.placement, [sel]: shelfId } }));
+    const next = PRODUITS.find((p) => p.id !== sel && st.placement[p.id] == null);
+    setSel(next ? next.id : null);
+  };
+  const onProductClick = (id) => {
+    setSel(id);
+    up((s) => ({ insp: { ...s.insp, [id]: true } }));
+    son("clic");
+    setTimeout(() => document.getElementById(`insp-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+  };
   const up = (patch) => setSt((s) => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
   const readOnly = !!st.done[st.step];
 
@@ -56,10 +150,14 @@ export default function App() {
     if (errs.length === 0) {
       up((s) => ({ attempts: { ...s.attempts, [n]: attempts }, done: { ...s.done, [n]: true }, firstTry: { ...s.firstTry, [n]: attempts === 1 } }));
       setMsg({ ok: true });
+      setConfetti((c) => c + 1);
+      son("ok");
     } else {
       up((s) => ({ attempts: { ...s.attempts, [n]: attempts } }));
       setMsg({ ok: false, errs });
+      son("err");
     }
+    panelRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }
   function suivant() {
     const n = Math.min(7, st.step + 1);
@@ -67,7 +165,7 @@ export default function App() {
     setMsg(null);
   }
   function goto(n) { if (n <= st.maxStep) { up({ step: n }); setMsg(null); } }
-  function reset() { if (confirm("Tout effacer et recommencer depuis le début ?")) { setSt(INITIAL); setMsg(null); } }
+  function reset() { if (confirm("Tout effacer et recommencer depuis le début ?")) { setSt(INITIAL); setMsg(null); setScan({}); } }
 
   if (!st.started) return <Accueil st={st} up={up} />;
 
@@ -82,16 +180,20 @@ export default function App() {
           {ETAPES.map((e) => (
             <button key={e.n} className={`step-pill ${st.step === e.n ? "current" : ""} ${st.done[e.n] ? "done" : ""}`} disabled={e.n > st.maxStep} onClick={() => goto(e.n)} title={e.titre}>
               <span>{st.done[e.n] ? "✓" : e.n}</span>
+              {st.done[e.n] && <small className="pill-stars">{"★".repeat(etoiles(st, e.n))}</small>}
             </button>
           ))}
         </nav>
+        <div className="score" title="Étoiles gagnées : 3 du premier coup, 2 au deuxième essai, 1 ensuite">★ {total} / 21</div>
+        <button className="btn-son" onClick={() => up({ son: !st.son })} title={st.son ? "Couper le son" : "Activer le son"}>{st.son ? "🔊" : "🔇"}</button>
         <div className="who">{st.name} {st.classe && `· ${st.classe}`}{PROF && <span className="prof-badge">MODE PROF</span>}</div>
       </header>
 
       <main className="main">
         <section className="view">
           <Suspense fallback={<div className="loading">Chargement de la vue 3D…</div>}>
-            <Scene3D st={st} showZones={zones} />
+            <Scene3D st={st} showZones={zones} vue={vue} henry={henry3d} dayAnim={dayAnim}
+              onShelfMove={onShelfMove} onShelfClick={onShelfClick} onProductClick={onProductClick} selectedProduct={sel} />
           </Suspense>
           {zones && (
             <div className="legend">
@@ -101,18 +203,25 @@ export default function App() {
               <div className="small muted">Super-niveau : yeux + mains</div>
             </div>
           )}
+          <div className="cams">
+            {VUES.map(([id, l]) => <button key={id} className={vue.id === id ? "on" : ""} onClick={() => setVue({ id, k: vue.k + 1 })}>{l}</button>)}
+          </div>
+          {dayAnim && <Journee onFin={() => up({ dayDone: true })} />}
+          {st.step === 3 && !readOnly && sel && <div className="consigne3d">Clique sur une tablette pour poser : <strong>{prod(sel).nom}</strong></div>}
+          {st.step === 1 && !readOnly && <div className="consigne3d">Attrape une tablette dans le meuble et fais-la glisser vers le haut ou le bas</div>}
           <div className="view-tools">
             <label><input type="checkbox" checked={zones} onChange={(e) => setZones(e.target.checked)} /> Afficher les niveaux</label>
             <span className="hint">Fais glisser pour tourner autour du meuble · molette pour zoomer</span>
           </div>
         </section>
 
-        <section className="panel">
+        <section className="panel" ref={panelRef}>
           <h1 className="panel-title"><span>Étape {st.step}</span> {ETAPES[st.step - 1].titre}</h1>
           {!msg && <Henry mood="neutre"><p>{INTRO[st.step]}</p></Henry>}
           {msg && msg.ok && (
             <Henry mood="content">
-              <p><strong>Validé !</strong> {BRAVO[st.step]}</p>
+              <p><strong>Validé !</strong> <span className="stars-big">{"★".repeat(etoiles(st, st.step))}{"☆".repeat(3 - etoiles(st, st.step))}</span></p>
+              <p>{BRAVO[st.step]}</p>
               {st.step < 7 && <button className="btn primary" onClick={suivant}>Étape suivante →</button>}
             </Henry>
           )}
@@ -127,9 +236,9 @@ export default function App() {
           <div className={`step-body ${readOnly ? "locked" : ""}`}>
             {st.step === 1 && <Step1 st={st} up={up} />}
             {st.step === 2 && <Step2 st={st} up={up} />}
-            {st.step === 3 && <Step3 st={st} up={up} />}
+            {st.step === 3 && <Step3 st={st} up={up} sel={sel} setSel={setSel} />}
             {st.step === 4 && <Step4 st={st} up={up} />}
-            {st.step === 5 && <Step5 st={st} up={up} scan={scan} setScan={setScan} />}
+            {st.step === 5 && <Step5 st={st} up={up} scan={scan} setScan={(x) => { setScan(x); son("clic"); }} sel={sel} onInspect={onProductClick} />}
             {st.step === 6 && <Step6 st={st} up={up} />}
             {st.step === 7 && <Step7 st={st} up={up} />}
           </div>
@@ -143,6 +252,7 @@ export default function App() {
           {PROF && <Corrige st={st} up={up} />}
         </section>
       </main>
+      {confetti > 0 && msg?.ok && <Confettis key={confetti} />}
     </div>
   );
 }
@@ -263,11 +373,22 @@ function Step2({ st, up }) {
 }
 
 // ------------------------------------------------------------------ Étape 3
-function Step3({ st, up }) {
+function Step3({ st, up, sel, setSel }) {
   const g = gaps(st.shelves);
   return (
     <div className="card">
       <h3>Place chaque produit</h3>
+      <div className="chips">
+        {PRODUITS.map((p) => {
+          const sh = g.find((s) => s.id === st.placement[p.id]);
+          return (
+            <button key={p.id} className={`chip ${sel === p.id ? "on" : ""} ${sh ? "placed" : ""}`} onClick={() => setSel(sel === p.id ? null : p.id)}>
+              <span className="dot" style={{ background: p.couleur }} />{p.court}
+              <small>{sh ? cm(sh.h) : "à placer"}</small>
+            </button>
+          );
+        })}
+      </div>
       <table className="tbl">
         <thead><tr><th>Produit</th><th>Rôle</th><th>Haut.</th><th>Tablette</th></tr></thead>
         <tbody>
@@ -340,7 +461,7 @@ function Step4({ st, up }) {
 }
 
 // ------------------------------------------------------------------ Étape 5
-function Step5({ st, up, scan, setScan }) {
+function Step5({ st, up, scan, setScan, sel, onInspect }) {
   const g = gaps(st.shelves);
   const set = (id, k, v) => up((s) => ({ s5: { ...s.s5, [id]: { ...(s.s5[id] || {}), [k]: v } } }));
   const fiche = (p) => {
@@ -359,10 +480,13 @@ function Step5({ st, up, scan, setScan }) {
   const inspectee = (p) => (p.id === "sac" && haut ? `Un sac à dos se trouve aussi sur la tablette la plus haute (${cm(haut.h)}, ${zoneLabel(haut.zone).toLowerCase()}).` : null);
   return (
     <div>
+      <p className="small muted">Produits inspectés : {PRODUITS.filter((p) => st.insp[p.id]).length} / {PRODUITS.length}</p>
       {PRODUITS.map((p) => (
-        <div className="card insp" key={p.id}>
-          <h3><span className="dot" style={{ background: p.couleur }} />{p.nom}</h3>
-          <ul className="facts">{fiche(p).map((l, i) => <li key={i}>{l}</li>)}{inspectee(p) && <li>{inspectee(p)}</li>}</ul>
+        <div className={`card insp ${sel === p.id ? "focus" : ""}`} key={p.id} id={`insp-${p.id}`}>
+          <h3><span className="dot" style={{ background: p.couleur }} />{p.nom}{st.insp[p.id] && <span className="ok-mark">inspecté</span>}</h3>
+          {st.insp[p.id]
+            ? <ul className="facts">{fiche(p).map((l, i) => <li key={i}>{l}</li>)}{inspectee(p) && <li>{inspectee(p)}</li>}</ul>
+            : <p className="small muted">Clique sur ce produit dans le meuble pour l'inspecter, ou <button className="linkbtn" onClick={() => onInspect(p.id)}>inspecte-le ici</button>.</p>}
           <button className="btn tiny" onClick={() => setScan({ ...scan, [p.id]: true })}>Scanner en caisse</button>
           {scan[p.id] && <span className="scan">Prix en caisse : <strong>{fr(p.id === "gourde" ? CONSTATS.gourde.caisse : p.pvTTC)} €</strong></span>}
           <div className="form-row">
@@ -464,7 +588,7 @@ function Corrige({ st, up }) {
       up({ placement: { gourde: pick("yeux", 22), trousse: pick("mains", 15), chaussettes: pick("mains", 15), sac: pick("bas", 45), cartable: g.filter((s) => s.zone === "bas" && s.gap >= 38).slice(-1)[0]?.id } });
     }
     if (n === 4) up({ facings: { gourde: 6, trousse: 2, chaussettes: 3, sac: 2, cartable: 2 }, plv: "chapeau", ilv: Object.fromEntries(PRODUITS.map((p) => [p.id, true])) });
-    if (n === 5) up({ s5: Object.fromEntries(PRODUITS.map((p) => [p.id, { anomalie: CONSTATS[p.id].anomalie, action: CONSTATS[p.id].action }])) });
+    if (n === 5) up({ dayDone: true, insp: Object.fromEntries(PRODUITS.map((p) => [p.id, true])), s5: Object.fromEntries(PRODUITS.map((p) => [p.id, { anomalie: CONSTATS[p.id].anomalie, action: CONSTATS[p.id].action }])) });
     if (n === 6) up({ s6: { totaux: { ca: fr(E.T.ca), mb: fr(E.T.mb) }, rows: Object.fromEntries(VENTES.map((v) => [v.id, { ...Object.fromEntries(COLS6.map((c) => [c.k, fr(E.rows[v.id][c.k], c.dec)])), dec: E.rows[v.id].dec }])) } });
     if (n === 7) up({ s7: "L'étape 3 m'a demandé le plus de corrections : j'avais placé le sac à dos trop haut. Les produits lourds vont en bas pour la sécurité." });
   };
