@@ -1,0 +1,23 @@
+{
+  "name": "simulateur-rayon",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Simulateur pédagogique d'implantation de rayon – Bac Pro MCV option A (Dossier 8 Implanter les produits)",
+  "scripts": {
+    "dev": "vite --port 888",
+    "build": "vite build",
+    "preview": "vite preview --port 888"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.1"
+  }
+}
